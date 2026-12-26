@@ -113,8 +113,12 @@ dl > div { background: var(--page); padding: clamp(24px, 2.6vw, 40px) 16px }
 dt { font: 560 clamp(21px, 1.8vw, 26px)/1.2 Funnel, sans-serif; letter-spacing: -.01em }
 dd { margin: 8px 0 0; color: var(--soft); font-size: 17px }
 
-pre { width: fit-content; max-width: 100%; margin: clamp(28px, 3vw, 44px) auto 0; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px 32px; overflow-x: auto; font: 17px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
-pre code { min-height: 0; font: inherit }
+.downloads { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; margin-top: clamp(28px, 3vw, 44px) }
+.downloads a { display: block; min-width: 200px; background: var(--leaf); color: var(--dark); border-radius: 99px; padding: 14px 32px; font-size: 20px; font-weight: 640; text-decoration: none }
+.downloads a:hover { background: #aedd61 }
+.downloads span { display: block; margin-top: 12px; font-size: 16px; color: var(--soft) }
+.center > .first { max-width: 34em; margin: 36px auto 0; font-size: 17px }
+.first a { white-space: nowrap }
 
 footer { border-top: 1px solid var(--line); margin-top: clamp(90px, 11vw, 170px); padding: clamp(48px, 6vw, 90px) max(var(--side), calc((100% - var(--wide)) / 2)) }
 footer img { height: 40px; width: auto; margin-bottom: 28px }
@@ -140,6 +144,5 @@ footer .small { font-size: 16px; color: var(--soft); margin-top: 20px; max-width
   .beat label { margin-left: 0 } .desk { object-fit: cover; object-position: 0 0; height: 230px }
   .works { grid-template-columns: repeat(3, minmax(0, 1fr)) }
   .more { margin-top: 28px }
-  pre { font-size: 14px; padding: 20px }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } * { transition: none !important } }
