@@ -121,6 +121,7 @@ For a whole project written this way, with sections, automation, sends and a mas
 p = clip.add(t1, at=1, len=8bar, loop=2bar, notes='C4@1:4')  # two bars of notes, played four times
 q = clip.split(p, at=5)                                   # both halves play the same notes
 r = clip.split(q, at=7, own=on)                           # the second half has its own from here on
+clip.repeat(p, end=17)                                    # what is heard in it, again and again up to bar 17
 pattern.repeat(r, to=4bar)                                # writes the notes out again, to vary them
 clip.move(r, to=9, track=t2)                              # another track plays it
 ```

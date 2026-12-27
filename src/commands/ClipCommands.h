@@ -65,6 +65,24 @@ struct ClipTrim
     static Result<Out> run (Transaction&, const Args&);
 };
 
+struct ClipRepeat
+{
+    static constexpr std::string_view id = "clip.repeat";
+    static constexpr std::string_view doc = "Play what is heard in a clip again and again up to a place. The clip gets longer if that does it, or else linked copies follow it.";
+    static constexpr std::string_view example = "k = track.add('Kick'); c = clip.add(k, at=1, len=2bar, notes='1 3'); clip.repeat(c, end=9)";
+
+    struct Args { ClipRef clip; notation::Position end; std::optional<std::string> over = {}; };
+    using Out = Ok;
+
+    static constexpr auto args = std::tuple {
+        arg ("clip", &Args::clip, "Clip to repeat"),
+        arg ("end",  &Args::end,  "Where the last one ends, bar[.beat]"),
+        arg ("over", &Args::over, overDoc)
+    };
+
+    static Result<Out> run (Transaction&, const Args&);
+};
+
 struct ClipSplit
 {
     static constexpr std::string_view id = "clip.split";

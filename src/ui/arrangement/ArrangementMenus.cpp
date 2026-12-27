@@ -1,5 +1,6 @@
 #include "ArrangementView.h"
 #include "Blade.h"
+#include "commands/ClipCommands.h"
 #include "model/Clips.h"
 #include "ui/support/BusyCursor.h"
 #include "ui/support/PointerMenu.h"
@@ -75,8 +76,10 @@ juce::PopupMenu ArrangementView::clipMenu (int clip, Ticks at)
     add ("Slice here", {}, Icon::scissors, [this, clip, cut] { actions.split (clip, *cut); }, cut.has_value());
     if (const auto bar = actions.barIn (clip, at)) add ("Make bar " + juce::String (workspace.scene.bars().barAt (bar->start)) + " different", {}, Icon::pencil, [this, clip, at] { actions.makeBarDifferent (clip, at); });
     add ("Duplicate", shortcutText (Action::duplicate), Icon::copy, run (Action::duplicate));
+    const auto songEnd = workspace.scene.bars().snapUp (workspace.scene.length(), workspace.scene.bar());
+    add ("Repeat to the end of the song", {}, Icon::loop, [this, clip, songEnd] { workspace.perform<commands::ClipRepeat> ({ { clip }, workspace.session.project().toPosition (songEnd), state.over() }); }, songEnd > item->end());
     const bool isShared = pattern != nullptr && pattern->uses > 1;
-    add ("Loop this clip", shortcutText (Action::loopClip), Icon::loop, [this, clip] { workspace.transport.setLoopedClip (clip); });
+    add ("Loop this clip", shortcutText (Action::loopClip), Icon::none, [this, clip] { workspace.transport.setLoopedClip (clip); });
     if (item->take.count > 1) menu.addSubMenu ("Takes", takesMenu (clip));
     if (! item->audio) add ("Make unique", isShared ? shortcutText (Action::makeUnique) : juce::String ("Used once"), Icon::link, run (Action::makeUnique), isShared);
     menu.addSeparator();

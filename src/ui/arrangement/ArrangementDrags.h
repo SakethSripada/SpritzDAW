@@ -10,6 +10,10 @@ namespace daw::ui
 std::unique_ptr<CanvasDrag> makeMoveDrag (ArrangementCanvas&, int clip, const juce::MouseEvent&, std::vector<int> selectedBefore);
 std::unique_ptr<CanvasDrag> makeTrimDrag (ArrangementCanvas&, int clip, bool isEnd);
 
+/** Plays the clip again and again, as far as it is dragged. */
+std::unique_ptr<CanvasDrag> makeRepeatDrag (ArrangementCanvas&, int clip);
+juce::MouseCursor repeatCursor();
+
 /** The fades and the level of an audio clip. */
 std::unique_ptr<CanvasDrag> makeFadeDrag (ArrangementCanvas&, int clip, bool isOut);
 std::unique_ptr<CanvasDrag> makeGainDrag (ArrangementCanvas&, int clip);

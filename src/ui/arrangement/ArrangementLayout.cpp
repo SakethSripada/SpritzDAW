@@ -336,6 +336,14 @@ std::optional<std::pair<double, double>> ArrangementLayout::takeControl (const B
     return std::pair (right - width, right);
 }
 
+std::optional<std::pair<double, double>> ArrangementLayout::repeatHandle (const Block& b, const TimeAxis& axis)
+{
+    constexpr double width = 16.0, least = 56.0;
+    const double left = axis.toX (b.start), right = axis.toX (b.end) - (b.isAudio ? 17.0 : noteEdge);        // beside the edge, or the fade in the corner
+    if (b.type != Block::Type::whole || right - left < least || takeControl (b, axis)) return {};
+    return std::pair (right - width, right);
+}
+
 bool ArrangementLayout::isBesideClip (const Block& b, const std::pair<double, double>& control, const TimeAxis& axis)
 {
     return control.first < axis.toX (b.start) || control.second > axis.toX (b.end);
@@ -379,11 +387,14 @@ ArrangementLayout::Hit ArrangementLayout::hitTest (juce::Point<int> p, const Tim
         const int fromTop = b->slots > 1.0f ? p.y - top : p.y - row->y, height = b->slots > 1.0f ? bottom - top : row->height;
 
         // On a short clip the edges shrink, so that the middle always moves it.
-        const double edge = std::min (6.0, (right - left) / 4.0);
+        const double edge = std::min (b->isAudio || takeControl (*b, axis) ? 6.0 : noteEdge, (right - left) / 4.0);
         if (x < left + edge)   return { &*b, Zone::start };
         if (x >= right - edge) return { &*b, Zone::end };
 
         if (takes) return takes;
+
+        const auto repeat = repeatHandle (*b, axis);
+        if (repeat && fromTop < clipBandHeight + 2 && x >= repeat->first && x < repeat->second) return { &*b, Zone::repeat };
 
         if (b->isAudio && height >= 36 && right - left >= 60.0)
         {

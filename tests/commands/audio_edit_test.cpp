@@ -105,6 +105,28 @@ TEST_CASE_METHOD (Fixture, "a clip is normalized to the loudest of what it plays
     CHECK (clip().getGainDB() == Approx (whole).margin (0.1));
 }
 
+TEST_CASE_METHOD (Fixture, "a clip is repeated by what is heard in it", "[audio][clips]")
+{
+    const auto lengths = [&] { std::vector<double> found; for (auto& c : clips::all (session.project())) found.push_back ((double) c.length / beat); return found; };
+
+    // Two bars at bar 2, once through the file: linked copies follow, and the last one is cut off.
+    run ("clip.repeat(c1, end=7)");
+    REQUIRE (lengths().size() == 3);
+    CHECK (lengths()[1] == Approx (8.0).margin (0.01));
+    CHECK (lengths()[2] == Approx (4.0).margin (0.01));
+    REQUIRE (session.undo());
+
+    // A little less than two bars still comes in every two bars.
+    run ("clip.trim(c1, end=3.4.5); clip.repeat(c1, end=6)");
+    REQUIRE (lengths().size() == 2);
+    CHECK (clips::all (session.project())[1].start == 12 * beat);
+    REQUIRE (session.undo());
+
+    run ("c1.loop = on; clip.repeat(c1, end=10)");
+    REQUIRE (lengths().size() == 1);
+    CHECK (lengths()[0] == Approx (32.0).margin (0.01));
+}
+
 TEST_CASE_METHOD (Fixture, "fades have curves", "[audio]")
 {
     juce::TemporaryFile level (".wav");

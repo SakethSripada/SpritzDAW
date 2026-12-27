@@ -349,6 +349,12 @@ void ClipPainter::paint (juce::Graphics& g, const Scene& scene, const Arrangemen
 
             g.setColour (block.mute ? color::mutedName : color::ink);
 
+            if (const auto handle = ArrangementLayout::repeatHandle (block, axis); handle && style.isHovered)
+            {
+                name.setRight (juce::jlimit (name.getX(), name.getRight(), (int) handle->first - 2));
+                drawIcon (g, Icon::loop, juce::Rectangle<float> ((float) handle->first, area.getY(), (float) (handle->second - handle->first), (float) bandHeight), 11.0f);
+            }
+
             if (const auto control = ArrangementLayout::takeControl (block, axis)) name.setRight (juce::jlimit (name.getX(), name.getRight(), (int) control->first - 4));
             if (block.isLinked && name.getWidth() >= 30) drawChain (g, name.removeFromLeft (13).withSizeKeepingCentre (13, 10).getTopLeft(), block.mute ? color::mutedName : color::ink);
             if (name.getRight() > visible.getX() && name.getX() < visible.getRight()) drawName (g, title, name, block.mute ? color::mutedName : color::ink);

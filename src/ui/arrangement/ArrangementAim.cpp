@@ -101,8 +101,9 @@ Hint ArrangementCanvas::hintAt (juce::Point<int> p, juce::ModifierKeys mods)
     if (hit.zone == Zone::gain)                     return { subject, { { "Drag", "Set gain" }, { "Shift drag", "Fine" } } };
     if (hit.zone == Zone::fadeIn)                   return { subject, { { "Drag", "Fade in" } } };
     if (hit.zone == Zone::fadeOut)                  return { subject, { { "Drag", "Fade out" } } };
+    if (hit.zone == Zone::repeat)                   return { subject, { { "Drag", "Repeat" }, { "Alt drag", "Ignore grid" } } };
     if (hit.zone != Zone::body)                     return { subject, { { "Drag", hit.zone == Zone::end ? "Set end" : "Set start" }, { "Alt drag", "Ignore grid" } } };
     if (workspace.tool() == Tool::draw)             return { subject, { { "Drag", "Move" }, { "Shift drag", "Copy" }, { "Right click", "Delete" } } };
-    return { subject, { { "Drag", "Move" }, { "Drag edge", "Trim" }, { "Shift drag", "Copy" }, { "Double click", "Edit" }, { "Right click", "Menu" } } };
+    return { subject, { { "Drag", "Move" }, { "Drag edge", "Length" }, { "Shift drag", "Copy" }, { "Double click", "Edit" }, { "Right click", "Menu" } } };
 }
 }

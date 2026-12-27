@@ -103,6 +103,35 @@ TEST_CASE_METHOD (Song, "edges trim and keep the notes in place", "[ui][arrangem
     CHECK (scene().clip (1)->length == beat);
 }
 
+TEST_CASE_METHOD (Song, "the handle beside its end repeats what is heard in a clip", "[ui][arrangement][gesture]")
+{
+    // The notes of the first bar, in a pattern that goes on for longer than the clip.
+    REQUIRE (session.run ("x = clip.add(t" + std::to_string (lead) + ", at=5, len=1bar, loop=4bar, notes='C4@1 E4@3')", {}));
+    const int number = scene().clipList().back().number;
+    const auto handleOf = [&] (int clip) { return at (scene().clip (clip)->end(), lead).translated (-14, 0).withY (canvas().layout.rowOf (lead)->y - state().top() + 5); };
+    REQUIRE (canvas().layout.hitTest (canvas().toContent (handleOf (number)), state().axis).zone == ArrangementLayout::Zone::repeat);
+
+    const auto revision = session.revision();
+    drag (canvas(), handleOf (number), handleOf (number).translated (at (3 * bar, lead).x - at (0, lead).x, 0));
+    CHECK (session.revision() == revision + 1);
+    std::vector<ClipItem> found;
+    for (auto& c : scene().clipList()) if (c.start >= 4 * bar && c.owner == lead) found.push_back (c);
+    REQUIRE (found.size() == 4);
+    for (std::size_t i = 0; i < 4; ++i)
+    {
+        CHECK (found[i].start == (4 + (int) i) * bar);
+        CHECK (found[i].length == bar);
+        CHECK (found[i].offset == 0);
+        CHECK (found[i].pattern == found[0].pattern);
+    }
+    REQUIRE (session.undo());
+
+    // The edge doesn't uncover the empty rest of the pattern either.
+    const auto edge = at (5 * bar, lead).translated (-2, 0);
+    drag (canvas(), edge, edge.translated (at (bar, lead).x - at (0, lead).x, 0));
+    CHECK (std::count_if (scene().clipList().begin(), scene().clipList().end(), [&] (auto& c) { return c.start >= 4 * bar && c.owner == lead && c.length == bar; }) == 2);
+}
+
 TEST_CASE_METHOD (Song, "Escape takes a drag back", "[ui][arrangement][gesture]")
 {
     drag (canvas(), at (beat, group), at (3 * bar, group), juce::ModifierKeys::leftButtonModifier, false);

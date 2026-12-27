@@ -113,6 +113,30 @@ Result<Ok> ClipTrim::run (Transaction& t, const Args& a)
     return settleOver (t, { a.clip }, a.over);
 }
 
+Result<Ok> ClipRepeat::run (Transaction& t, const Args& a)
+{
+    const auto clip = clips::find (t.project, a.clip.number);
+    if (clip.number == 0) return missing (a.clip);
+    const auto end = t.project.toTicks (a.end);
+    if (end < clip.end()) return Error { "the clip already ends later, at " + printAt (t.project, clip.end()) };
+    if (end == clip.end()) return Ok {};
+
+    std::vector<ClipRef> clips { a.clip };
+
+    if (hasWholeRounds (clip)) trimClip (t, clip, clip.start, end);
+    else
+        for (Ticks at = clip.start + roundOf (t.project, clip), round = at - clip.start; at < end; at += round)
+        {
+            const auto ref = clips::copy (t.project, clip, at);
+            if (! ref) return Error { "the clip has no track to play on" };
+            if (at + clip.length > end) clips::trim (t.project, clips::find (t.project, ref->number), at, end);
+            t.added (*ref);
+            clips.push_back ({ ref->number });
+        }
+
+    return settleOver (t, clips, a.over);
+}
+
 Result<ClipRef> ClipSplit::run (Transaction& t, const Args& a)
 {
     const auto clip = clips::find (t.project, a.clip.number);
@@ -224,6 +248,7 @@ void addClipCommands (Registry& r)
     r.add<ClipCopy>();
     r.add<ClipMove>();
     r.add<ClipTrim>();
+    r.add<ClipRepeat>();
     r.add<ClipSplit>();
     r.add<ClipCutUnder>();
     r.add<ClipCrossfade>();

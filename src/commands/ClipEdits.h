@@ -19,6 +19,15 @@ void trimClip (Transaction&, const clips::Clip&, notation::Ticks start, notation
 /** Cuts a clip in two at a time inside it. Returns the second part. */
 Result<ClipRef> splitClip (Transaction&, const clips::Clip&, notation::Ticks at);
 
+/** Whether the clip ends where its pattern or its loop does, so that making it longer repeats it. */
+bool hasWholeRounds (const clips::Clip&);
+
+/** The time from one repeat of a clip to the next: its length, or whole bars if it stops a little before one. */
+notation::Ticks roundOf (const Project&, const clips::Clip&);
+
+/** Whether a note clip ends at a bar, and what is left of its pattern from there is a bar or more without notes. */
+bool endsBeforeSilence (const Project&, const clips::Clip&);
+
 /** Makes the pattern of a note clip only as long as the clip, with the notes that play in it. No other
     clip may use the pattern. */
 void cropPattern (Transaction&, int clip);

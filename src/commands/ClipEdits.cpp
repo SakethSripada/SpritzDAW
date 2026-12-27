@@ -79,6 +79,53 @@ Result<ClipRef> splitClip (Transaction& t, const clips::Clip& clip, Ticks at)
     return ClipRef { second->number };
 }
 
+namespace
+{
+Ticks passOf (const clips::Clip& clip)                      { return (Ticks) (juce::int64) clip.notes.pattern[ids::length]; }
+Ticks barFrom (const Project& p, Ticks start)               { auto at = p.toPosition (start); ++at.bar; return p.toTicks (at) - start; }
+bool isAtBar (const Project& p, Ticks at)                   { return p.toPosition (at).beat == notation::ticksPerBeat; }
+}
+
+bool hasWholeRounds (const clips::Clip& clip)
+{
+    if (clip.audio == nullptr)
+    {
+        const auto pass = passOf (clip);
+        return pass > 0 && clip.length % pass == 0;
+    }
+
+    const auto& audio = *clip.audio;
+    if (! audio.isLooping()) return false;
+    const double rounds = audio.getAutoTempo() ? audio.getLengthInBeats().inBeats() / audio.getLoopLengthBeats().inBeats()
+                                               : audio.getPosition().getLength().inSeconds() / audio.getLoopLength().inSeconds();
+    return std::isfinite (rounds) && rounds > 0.99 && std::abs (rounds - std::round (rounds)) < 0.001;
+}
+
+Ticks roundOf (const Project& p, const clips::Clip& clip)
+{
+    Ticks bars = 0;
+    while (bars < clip.length) bars += std::max<Ticks> (1, barFrom (p, clip.start + bars));
+    if (bars - clip.length < notation::ticksPerBeat) return bars;
+
+    // Sound can stop anywhere, but the next one begins in time.
+    constexpr auto step = notation::ticksPerBeat / 2;
+    return clip.audio != nullptr ? (clip.length + step - 1) / step * step : clip.length;
+}
+
+bool endsBeforeSilence (const Project& p, const clips::Clip& clip)
+{
+    if (clip.number == 0 || clip.audio != nullptr || hasWholeRounds (clip) || ! isAtBar (p, clip.end())) return false;
+    const auto pass = passOf (clip);
+    if (pass <= 0) return false;
+    const auto from = (clip.notes.offset + clip.length) % pass;
+    if (pass - from < barFrom (p, clip.end())) return false;
+
+    for (auto& [channel, notes] : patterns::notesIn (p, clip.notes.pattern))
+        for (auto& note : notes)
+            if (note.start < pass && note.start + note.length > from) return false;
+    return true;
+}
+
 void cropPattern (Transaction& t, int number)
 {
     const auto clip = clips::find (t.project, number);

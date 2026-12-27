@@ -122,11 +122,18 @@ private:
     }
 };
 
+juce::String timesText (Ticks length, Ticks round)
+{
+    const double times = std::round ((double) length / (double) std::max<Ticks> (1, round) * 100.0) / 100.0;
+    return times == 1.0 ? juce::String ("Once") : juce::String (times) + " times";
+}
+
 //==============================================================================
 class TrimDrag final : public ArrangementDrag
 {
 public:
-    TrimDrag (ArrangementCanvas& c, int n, bool end) : ArrangementDrag (c), number (n), isEnd (end), original (*scene().clip (n)) {}
+    TrimDrag (ArrangementCanvas& c, int n, bool end) : ArrangementDrag (c), number (n), isEnd (end), original (*scene().clip (n)),
+          repeats (end && commands::endsBeforeSilence (c.workspace.session.project(), clips::find (c.workspace.session.project(), n))) {}
 
     void move (const juce::MouseEvent& e) override
     {
@@ -138,6 +145,14 @@ public:
         if (change && edge == lastEdge) return;
         begin (isEnd ? "Set clip end" : "Set clip start");
         lastEdge = edge;
+
+        // Nobody makes a clip longer to get silence.
+        if (repeats && edge > original.end())
+        {
+            check (change->update<commands::ClipRepeat> ({ { number }, positionOf (edge), canvas.state.over() }));
+            text = timesText (edge - original.start, original.length) + ", to bar " + barText (scene(), edge);
+            return;
+        }
 
         commands::ClipTrim::Args args { ClipRef { number }, {}, {}, canvas.state.over() };
         (isEnd ? args.end : args.start) = positionOf (edge);
@@ -155,7 +170,35 @@ private:
     int number;
     bool isEnd;
     ClipItem original;
+    bool repeats;
     Ticks pressedAt = -1, lastEdge = -1;
+};
+
+/** Plays the clip again and again up to the pointer. */
+class RepeatDrag final : public ArrangementDrag
+{
+public:
+    RepeatDrag (ArrangementCanvas& c, int n) : ArrangementDrag (c), number (n), original (*scene().clip (n)), round (commands::roundOf (c.workspace.session.project(), clips::find (c.workspace.session.project(), n))) {}
+
+    void move (const juce::MouseEvent& e) override
+    {
+        if (pressedAt < 0) pressedAt = timeAt (e);
+        if (! change && ! isRealDrag (e)) return;
+        const auto end = std::max (canvas.snappedClip (original.end() + timeAt (e) - pressedAt, e.mods), original.end());
+        if (change && end == lastEnd) return;
+        begin ("Repeat clip");
+        lastEnd = end;
+        check (change->update<commands::ClipRepeat> ({ { number }, positionOf (end), canvas.state.over() }));
+        text = timesText (end - original.start, round) + ", to bar " + barText (scene(), end);
+    }
+
+    juce::MouseCursor cursor() const override   { return repeatCursor(); }
+    Edges edges() const override                { return Edges::sideways; }
+
+private:
+    int number;
+    ClipItem original;
+    Ticks round, pressedAt = -1, lastEnd = -1;
 };
 
 //==============================================================================
@@ -271,12 +314,31 @@ private:
 }
 
 //==============================================================================
+juce::MouseCursor repeatCursor()
+{
+    static const juce::MouseCursor cursor = []
+    {
+        constexpr int side = 24, scale = 2;
+        juce::Image image (juce::Image::ARGB, side * scale, side * scale, true);
+        juce::Graphics g (image);
+        g.addTransform (juce::AffineTransform::scale ((float) scale));
+        const juce::Rectangle<float> area (0.0f, 0.0f, (float) side, (float) side);
+        g.setColour (juce::Colours::black.withAlpha (0.8f));
+        for (const auto by : { juce::Point (-1.0f, 0.0f), juce::Point (1.0f, 0.0f), juce::Point (0.0f, -1.0f), juce::Point (0.0f, 1.0f) }) drawIcon (g, Icon::loop, area + by, 18.0f);
+        g.setColour (color::text);
+        drawIcon (g, Icon::loop, area, 18.0f);
+        return juce::MouseCursor (juce::ScaledImage (image, (double) scale), { side / 2, side / 2 });
+    }();
+    return cursor;
+}
+
 std::unique_ptr<CanvasDrag> makeMoveDrag (ArrangementCanvas& c, int clip, const juce::MouseEvent& e, std::vector<int> selectedBefore)
 {
     return std::make_unique<MoveDrag> (c, clip, e, std::move (selectedBefore));
 }
 
 std::unique_ptr<CanvasDrag> makeTrimDrag (ArrangementCanvas& c, int clip, bool isEnd)                   { return std::make_unique<TrimDrag> (c, clip, isEnd); }
+std::unique_ptr<CanvasDrag> makeRepeatDrag (ArrangementCanvas& c, int clip)                             { return std::make_unique<RepeatDrag> (c, clip); }
 std::unique_ptr<CanvasDrag> makeFadeDrag (ArrangementCanvas& c, int clip, bool isOut)                   { return std::make_unique<FadeDrag> (c, clip, isOut); }
 std::unique_ptr<CanvasDrag> makeGainDrag (ArrangementCanvas& c, int clip)                               { return std::make_unique<GainDrag> (c, clip); }
 std::unique_ptr<CanvasDrag> makeEraseDrag (ArrangementCanvas& c)                                        { return std::make_unique<EraseDrag> (c); }

@@ -299,6 +299,7 @@ std::unique_ptr<CanvasDrag> ArrangementCanvas::beginDrag (const juce::MouseEvent
         {
             case Zone::body:                        return makeMoveDrag (*this, hit.block->clip, e, selected);
             case Zone::start: case Zone::end:       return makeTrimDrag (*this, hit.block->clip, hit.zone == Zone::end);
+            case Zone::repeat:                      return makeRepeatDrag (*this, hit.block->clip);
             case Zone::fadeIn: case Zone::fadeOut:  return makeFadeDrag (*this, hit.block->clip, hit.zone == Zone::fadeOut);
             case Zone::gain:                        return makeGainDrag (*this, hit.block->clip);
             case Zone::takes:                       if (onTakeMenu) onTakeMenu (hit.block->clip); return nullptr;
@@ -393,6 +394,7 @@ void ArrangementCanvas::mouseMove (const juce::MouseEvent& e)
     const auto tool = workspace.tool();
     const bool isOnTakes = hit.zone == Zone::takes || hit.zone == Zone::previousTake || hit.zone == Zone::nextTake;
     setMouseCursor (hit && tool != Tool::slice && hit.zone == Zone::gain ? juce::MouseCursor::UpDownResizeCursor
+                    : hit && tool != Tool::slice && hit.zone == Zone::repeat ? repeatCursor()
                     : hit && tool != Tool::slice && hit.zone != Zone::body && ! isOnTakes ? juce::MouseCursor::LeftRightResizeCursor
                     : ! hit && tool == Tool::draw ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
 }

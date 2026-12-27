@@ -104,7 +104,7 @@ public:
     };
 
     /** The fades and the gain are in the top of audio clips, the takes in that of clips with several. */
-    enum class Zone { body, start, end, fadeIn, fadeOut, gain, previousTake, takes, nextTake };
+    enum class Zone { body, start, end, repeat, fadeIn, fadeOut, gain, previousTake, takes, nextTake };
 
     struct Hit
     {
@@ -162,8 +162,10 @@ public:
     /** Where a clip says which of its takes plays, from left to right with an arrow at both ends.
         It stays at the end of the place that the takes share, also beside the clip while a short
         take plays. Nothing if there is only one take, or no room. */
-    static constexpr double takeArrow = 14.0;
+    static constexpr double takeArrow = 14.0, noteEdge = 9.0;      // the second is how wide the edges of note clips are
     static std::optional<std::pair<double, double>> takeControl (const Block&, const TimeAxis&);
+    /** Where a clip is dragged to repeat it: in its band, beside its end. Nothing if there is no room. */
+    static std::optional<std::pair<double, double>> repeatHandle (const Block&, const TimeAxis&);
     static bool isBesideClip (const Block&, const std::pair<double, double>& takeControl, const TimeAxis&);
 
     /** The clips that touch an area of the content. */
