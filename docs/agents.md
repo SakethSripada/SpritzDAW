@@ -188,7 +188,8 @@ one they may read.
 ```
 song.swing = 67%                                          # triplets; pat1.swing = 30% for one pattern, t1.swing = 0 for a kick on the grid
 groove.take(pat1, to=pat2)                                # play one pattern with the timing of another
-notes.quantize(pat1, strength=50%)                        # also strum, flam, chop, legato, chord, humanize
+notes.quantize(pat1, strength=50%)                        # also strum, flam, chop, legato, chord, humanize,
+                                                          # join, flip, stretch, arpeggiate, fit
 d = device.add(t1, 'arp')
 d.pattern = 'x x c x*3 - x!60'
 device.printNotes(d)                                      # what it plays, as notes in the patterns

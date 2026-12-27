@@ -476,3 +476,68 @@ TEST_CASE_METHOD (Roll, "velocities are drawn over all notes, also right after o
     CHECK (notes().front().velocity != 100);
     CHECK (notes().front().velocity == notes().back().velocity);
 }
+
+//==============================================================================
+TEST_CASE_METHOD (Roll, "the keys for notes cut, join, stretch, select and nudge them", "[ui][notes][roll][keys]")
+{
+    const auto pitches = [&] { std::vector<int> found; for (auto& n : notes()) found.push_back (n.pitch); return found; };
+
+    // The slice goes where the playhead is, and joining takes it back.
+    transport.setPosition (beat / 2);
+    view->perform (Action::split);
+    REQUIRE (notes().size() == 4);
+    CHECK (notes()[1].start == beat / 2);
+    view->perform (Action::joinNotes);
+    REQUIRE (notes().size() == 3);
+    CHECK (notes()[0].length == beat);
+
+    selection().setNotes ({ { 1, 1, 0, 60 } });
+    view->perform (Action::invertSelection);
+    CHECK (selection().notes().size() == 2);
+    view->perform (Action::octaveUp);
+    CHECK (pitches() == std::vector { 60, 76, 79 });
+    view->perform (Action::octaveDown);
+
+    selection().setNotes ({ { 1, 1, 0, 60 } });
+    view->perform (Action::louder);
+    CHECK (notes()[0].velocity == notes()[1].velocity + 5);
+    view->perform (Action::softer);
+    view->perform (Action::nudgeFineRight);
+    CHECK (notes()[0].start == beat / 32);
+    view->perform (Action::nudgeFineLeft);
+    CHECK (notes()[0].start == 0);
+    view->perform (Action::gridLengths);
+    CHECK (notes()[0].length == beat / 4);
+    view->perform (Action::legato);
+    CHECK (notes()[0].length == beat);                      // up to the next one, which isn't selected
+
+    // A whole pattern that no longer fits makes room.
+    selection().setNotes ({});
+    const auto length = pattern().length;
+    view->perform (Action::doubleTime);
+    CHECK (pattern().length == length);
+    CHECK (notes()[2].start == 4 * beat);
+    view->perform (Action::doubleTime);
+    CHECK (pattern().length == 2 * length);
+    REQUIRE (notes().size() == 3);
+    CHECK (notes()[1].start == 4 * beat);
+    CHECK (notes()[2].start == 8 * beat);
+    REQUIRE (session.undo());
+    CHECK (pattern().length == length);
+    view->perform (Action::halfTime);
+    CHECK (notes()[2].start == 2 * beat);
+
+    view->perform (Action::reverseNotes);
+    CHECK (pitches() == std::vector { 67, 64, 60 });
+    view->perform (Action::chopNotes);
+    CHECK (notes().size() > 3);
+}
+
+TEST_CASE_METHOD (Roll, "the view follows notes that are moved with the keys", "[ui][notes][roll][keys]")
+{
+    selection().setNotes ({ { 1, 1, 0, 60 } });
+    const auto isSeen = [&] { const int y = at (0, notes()[0].pitch).y; return y > 0 && y < grid().getHeight(); };
+    for (int i = 0; i < 4; ++i) { view->perform (Action::octaveUp); frame(); CHECK (isSeen()); }
+    CHECK (notes().back().pitch <= 108);
+    for (int i = 0; i < 7; ++i) { view->perform (Action::octaveDown); frame(); CHECK (isSeen()); }
+}

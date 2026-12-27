@@ -7,7 +7,7 @@ const std::vector<ActionInfo>& allActions()
 {
     using K = juce::KeyPress;
     constexpr auto ctrl = juce::ModifierKeys::commandModifier;
-    constexpr auto shift = juce::ModifierKeys::shiftModifier;
+    constexpr auto shift = juce::ModifierKeys::shiftModifier, alt = juce::ModifierKeys::altModifier;
     const auto key = [] (int code, int mods = 0) { return K (code, mods, 0); };
 
     // The first key is the one that is shown. On a Mac's own keyboard the F keys belong to the
@@ -129,6 +129,20 @@ const std::vector<ActionInfo>& allActions()
         { Action::octaveDown,        "Octave down",          "",        { key (K::downKey, shift) } },
         { Action::shorter,           "Shorter",              "",        { key (K::leftKey, shift) } },
         { Action::longer,            "Longer",               "",        { key (K::rightKey, shift) } },
+        { Action::nudgeFineLeft,     "Move a little left",   "",        { key (K::leftKey, alt) } },
+        { Action::nudgeFineRight,    "Move a little right",  "",        { key (K::rightKey, alt) } },
+        { Action::louder,            "Louder notes",         "",        { key (K::upKey, alt) } },
+        { Action::softer,            "Softer notes",         "",        { key (K::downKey, alt) } },
+        { Action::joinNotes,         "Join notes",           "",        { key ('j', ctrl) } },
+        { Action::chopNotes,         "Chop notes to the grid", "",      { key ('u', ctrl) } },
+        { Action::legato,            "Legato",               "",        { key ('l', ctrl) } },
+        { Action::gridLengths,       "Notes as long as the grid", "",   { key ('d', shift) } },
+        { Action::reverseNotes,      "Reverse notes",        "",        { key ('b', shift) } },
+        { Action::flipNotes,         "Turn notes upside down", "",      { key ('f', shift) } },
+        { Action::halfTime,          "Twice as fast",        "",        { key ('[', ctrl) } },
+        { Action::doubleTime,        "Half as fast",         "",        { key (']', ctrl) } },
+        { Action::invertSelection,   "Invert selection",     "",        { key ('i', shift) } },
+        { Action::selectPitch,       "Select the same pitch", "",       { key ('k', shift) } },
         { Action::foldToScale,       "Fold to scale",        "",        { key ('f') } },
         { Action::coarserGrid,       "Double grid",          "",        { key (']') } },
         { Action::finerGrid,         "Halve grid",           "",        { key ('[') } },

@@ -117,6 +117,130 @@ void chop (NoteList& notes, Ticks length)
     std::sort (notes.begin(), notes.end());
 }
 
+bool cutAt (NoteList& notes, Ticks at)
+{
+    NoteList later;
+
+    for (auto& n : notes)
+        if (n.start < at && at < n.start + n.length)
+        {
+            auto second = n;
+            second.start = at;
+            second.length = n.start + n.length - at;
+            n.length = at - n.start;
+            later.push_back (second);
+        }
+
+    notes.insert (notes.end(), later.begin(), later.end());
+    std::sort (notes.begin(), notes.end());
+    return ! later.empty();
+}
+
+bool join (NoteList& notes, Ticks farthest)
+{
+    std::sort (notes.begin(), notes.end());
+    NoteList joined;
+    bool isAny = false;
+
+    for (auto& n : notes)
+    {
+        const auto before = std::find_if (joined.rbegin(), joined.rend(), [&] (auto& other) { return other.pitch == n.pitch && ! other.slide; });
+
+        if (n.slide || before == joined.rend() || before->mute != n.mute || n.start - before->start - before->length > farthest) { joined.push_back (n); continue; }
+        before->length = std::max (before->length, n.start + n.length - before->start);
+        isAny = true;
+    }
+
+    notes = std::move (joined);
+    return isAny;
+}
+
+void flip (NoteList& notes, const std::function<bool (int)>& isInScale)
+{
+    if (notes.empty()) return;
+    const bool isScale = isInScale && std::all_of (notes.begin(), notes.end(), [&] (auto& n) { return isInScale (n.pitch); });
+    std::vector<int> pitches;
+    for (int p = 0; p < 128; ++p) if (! isScale || isInScale (p)) pitches.push_back (p);
+
+    const auto indexOf = [&] (int pitch) { return std::lower_bound (pitches.begin(), pitches.end(), pitch) - pitches.begin(); };
+    const auto [low, high] = std::minmax_element (notes.begin(), notes.end(), [] (auto& a, auto& b) { return a.pitch < b.pitch; });
+    const auto sum = indexOf (low->pitch) + indexOf (high->pitch);
+    for (auto& n : notes) n.pitch = pitches[(std::size_t) (sum - indexOf (n.pitch))];
+    std::sort (notes.begin(), notes.end());
+}
+
+void reverse (NoteList& notes)
+{
+    if (notes.empty()) return;
+    Ticks first = notes.front().start, last = 0;
+    for (auto& n : notes) { first = std::min (first, n.start); last = std::max (last, n.start + n.length); }
+    for (auto& n : notes) n.start = first + last - n.start - n.length;
+    std::sort (notes.begin(), notes.end());
+}
+
+bool stretch (NoteList& notes, double by, Ticks patternLength)
+{
+    if (notes.empty()) return true;
+    const auto first = std::min_element (notes.begin(), notes.end(), [] (auto& a, auto& b) { return a.start < b.start; })->start;
+    auto changed = notes;
+
+    for (auto& n : changed)
+    {
+        n.start = first + std::llround ((double) (n.start - first) * by);
+        n.length = std::max<Ticks> (1, std::llround ((double) n.length * by));
+        if (n.start >= patternLength) return false;
+    }
+
+    notes = std::move (changed);
+    std::sort (notes.begin(), notes.end());
+    return true;
+}
+
+bool arpeggiate (NoteList& notes, Ticks step, Stroke stroke)
+{
+    std::sort (notes.begin(), notes.end());
+    step = std::max<Ticks> (1, step);
+    NoteList result;
+    bool hasChords = false;
+
+    forEachChord (notes, [&] (auto first, auto end)
+    {
+        if (end - first < 2) { result.insert (result.end(), first, end); return; }
+        hasChords = true;
+        std::vector<Note> order (first, end);
+        std::sort (order.begin(), order.end(), [] (auto& a, auto& b) { return a.pitch < b.pitch; });
+        if (stroke == Stroke::down) std::reverse (order.begin(), order.end());
+        if (stroke == Stroke::alternate) for (auto i = (std::ptrdiff_t) order.size() - 2; i > 0; --i) order.push_back (order[(std::size_t) i]);
+
+        Ticks last = 0;
+        for (auto n = first; n != end; ++n) last = std::max (last, n->start + n->length);
+
+        for (Ticks at = first->start, i = 0; at < last; at += step, ++i)
+        {
+            auto n = order[(std::size_t) i % order.size()];
+            n.start = at;
+            n.length = std::min (step, last - at);
+            result.push_back (n);
+        }
+    });
+
+    notes = std::move (result);
+    std::sort (notes.begin(), notes.end());
+    return hasChords;
+}
+
+void fitScale (NoteList& notes, const std::function<bool (int)>& isInScale)
+{
+    for (auto& n : notes)
+        for (int by = 0; by < 12; ++by)
+        {
+            if (n.pitch - by >= 0 && isInScale (n.pitch - by))   { n.pitch -= by; break; }
+            if (n.pitch + by < 128 && isInScale (n.pitch + by))  { n.pitch += by; break; }
+        }
+
+    std::sort (notes.begin(), notes.end());
+}
+
 void legato (NoteList& notes, Ticks gap, Ticks patternLength)
 {
     std::sort (notes.begin(), notes.end());

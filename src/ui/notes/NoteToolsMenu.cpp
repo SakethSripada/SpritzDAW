@@ -19,7 +19,16 @@ juce::PopupMenu NoteActions::toolsMenu()
         to.addItem (text, [this, label, edit = std::move (edit)] { change (label, edit); });
     };
 
-    juce::PopupMenu quantize, strum, flam, chop, legato, chord, humanize;
+    const auto addAction = [this] (juce::PopupMenu& to, Action a, const juce::String& text = {})
+    {
+        juce::PopupMenu::Item item (text.isNotEmpty() ? text : juce::String (findAction (a)->name));
+        item.shortcutKeyDescription = shortcutText (a);
+        item.isEnabled = canPerform (a);
+        item.action = [this, a] { perform (a); };
+        to.addItem (std::move (item));
+    };
+
+    juce::PopupMenu quantize, strum, flam, chop, legato, chord, humanize, arpeggio;
 
     for (int percent : { 25, 50, 75, 100 })
         add (quantize, juce::String (percent) + " %", "Quantize", [=] (NoteList& n) { tools::quantize (n, { .grid = grid, .strength = percent * 0.01 }, length); });
@@ -34,15 +43,24 @@ juce::PopupMenu NoteActions::toolsMenu()
                 if (! tools::strum (n, time, stroke, 0.15)) workspace.report ({ "no notes start together, so there is no chord to strum; undo an earlier strum or quantize first" });
             });
 
+    for (auto& [name, order] : strokes)
+        for (auto& [text, piece] : { std::pair ("1/8", ticksPerBeat / 2), std::pair ("1/16", ticksPerBeat / 4), std::pair ("1/32", ticksPerBeat / 8) })
+            add (arpeggio, juce::String (name) + ", " + text, "Arpeggio", [this, order = order, piece = piece] (NoteList& n)
+            {
+                if (! tools::arpeggiate (n, piece, order)) workspace.report ({ "no notes start together, so there is no chord to play one by one" });
+            });
+
+    addAction (chop, Action::chopNotes, "To the grid");
+    chop.addSeparator();
     add (flam, "Flam", "Flam", [] (NoteList& n) { tools::flam (n, ticksPerBeat / 16, 1, 0.5); });
     add (flam, "Drag", "Drag", [] (NoteList& n) { tools::flam (n, ticksPerBeat / 16, 2, 0.5); });
 
     for (auto& [name, piece] : { std::pair ("1/8", ticksPerBeat / 2), std::pair ("1/16", ticksPerBeat / 4), std::pair ("1/16 triplets", ticksPerBeat / 6), std::pair ("1/32", ticksPerBeat / 8) })
         add (chop, name, "Chop", [piece = piece] (NoteList& n) { tools::chop (n, piece); });
 
-    add (legato, "Up to the next note", "Legato", [=] (NoteList& n) { tools::legato (n, 0, length); });
-    add (legato, "Overlapping", "Legato", [=] (NoteList& n) { tools::legato (n, -ticksPerBeat / 16, length); });
-    add (legato, "With a gap", "Legato", [=] (NoteList& n) { tools::legato (n, ticksPerBeat / 8, length); });
+    addAction (legato, Action::legato, "Up to the next note");
+    legato.addItem ("Overlapping", [this] { this->legato (-ticksPerBeat / 16); });
+    legato.addItem ("With a gap", [this] { this->legato (ticksPerBeat / 8); });
 
     if (const auto key = state.key; key && key->scale().size() == 7)
     {
@@ -76,10 +94,19 @@ juce::PopupMenu NoteActions::toolsMenu()
     menu.addSeparator();
     menu.addSubMenu ("Chord", chord);
     menu.addSubMenu ("Strum", strum);
+    menu.addSubMenu ("Arpeggio", arpeggio);
     menu.addSubMenu ("Legato", legato);
     menu.addSeparator();
     menu.addSubMenu ("Chop", chop);
     menu.addSubMenu ("Flam", flam);
+    addAction (menu, Action::gridLengths);
+    menu.addSeparator();
+    for (const auto a : { Action::reverseNotes, Action::flipNotes, Action::halfTime, Action::doubleTime }) addAction (menu, a);
+
+    juce::PopupMenu::Item fit ("Move into the key");
+    fit.isEnabled = state.key.has_value();
+    fit.action = [this] { change ("Move into the key", [this] (NoteList& n) { tools::fitScale (n, [this] (int pitch) { return state.key->contains (pitch); }); }); };
+    menu.addItem (std::move (fit));
 
     juce::PopupMenu::Item slide (findAction (Action::slideNotes)->name);
     slide.shortcutKeyDescription = shortcutText (Action::slideNotes);
@@ -105,10 +132,10 @@ juce::PopupMenu NoteActions::menu()
 
     for (const auto a : { Action::cut, Action::copy, Action::paste, Action::duplicate, Action::remove }) add (a);
     menu.addSeparator();
-    for (const auto a : { Action::muteSelection, Action::slideNotes, Action::quantize }) add (a);
+    for (const auto a : { Action::split, Action::joinNotes, Action::muteSelection, Action::slideNotes, Action::quantize }) add (a);
     menu.addSubMenu ("Note tools", toolsMenu(), ! notes().empty());
     menu.addSeparator();
-    for (const auto a : { Action::selectAll, Action::selectNone }) add (a);
+    for (const auto a : { Action::selectAll, Action::selectNone, Action::invertSelection, Action::selectPitch }) add (a);
     return menu;
 }
 }

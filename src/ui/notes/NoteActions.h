@@ -4,6 +4,7 @@
 #include "ui/support/Actions.h"
 #include "ui/support/NoteEdits.h"
 #include "ui/support/Workspace.h"
+#include <set>
 
 namespace daw::ui
 {
@@ -16,6 +17,8 @@ public:
 
     bool canPerform (Action) const;
     void perform (Action);
+
+    void selectPitches (const std::set<int>&);
 
     /** Strum, flam, chop and so on, for the selected notes, or for all of them if none is. */
     juce::PopupMenu toolsMenu();
@@ -36,5 +39,9 @@ private:
     void change (const juce::String& label, const std::function<void (NoteList&)>&);
     void add (const juce::String& label, NoteList, const std::optional<Growth>& = {});
     void paste();
+    void changeVelocity (int by);
+    void legato (Ticks gap);
+    void cutAtPlayhead();
+    void stretch (double by);
 };
 }

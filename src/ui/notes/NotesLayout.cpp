@@ -1,4 +1,5 @@
 #include "NotesView.h"
+#include "ui/support/NoteEdits.h"
 #include "ui/support/Snap.h"
 
 /** Where the parts of the note editor are, and what they look at. */
@@ -35,6 +36,29 @@ void NotesView::reveal (const Destination& d)
 
     const double y = state.rows.yOf (*d.pitch);
     if (y < state.scrollY || y + state.rows.height > state.scrollY + canvas.getHeight()) canvas.timeline.travel (state.axis, y - canvas.getHeight() / 2.0);
+}
+
+/** Notes moved with the keys stay in view. It goes by those in front, as all of them may not fit. */
+void NotesView::followSelection (Action moved)
+{
+    const auto chosen = edits::take (state.shown.notes(), state.shown.selected()).chosen;
+    if (chosen.empty() || canvas.getWidth() < 50) return;
+
+    auto axis = canvas.timeline.view.target();
+    double y = state.scrollY;
+    const int row = state.rows.height, margin = 2 * row;
+    const auto [low, high] = std::ranges::minmax (chosen, {}, &notation::Note::pitch);
+    const bool isUp = moved == Action::nudgeUp || moved == Action::octaveUp, isDown = moved == Action::nudgeDown || moved == Action::octaveDown;
+    if (isUp)   y = std::min (y, (double) state.rows.yOf (high.pitch) - margin);
+    if (isDown) y = std::max (y, (double) state.rows.yOf (low.pitch) + row + margin - canvas.getHeight());
+
+    const double edge = canvas.getWidth() / 8.0;
+    Ticks start = chosen.front().start, end = 0;
+    for (auto& n : chosen) { start = std::min (start, n.start); end = std::max (end, n.start + n.length); }
+    if (moved == Action::nudgeLeft && axis.toX (start) < 0)                     axis.scrollBy (axis.toX (start) - edge);
+    if (moved == Action::nudgeRight && axis.toX (end) > canvas.getWidth())      axis.scrollBy (axis.toX (end) - canvas.getWidth() + edge);
+
+    if (y != state.scrollY || axis.origin != canvas.timeline.view.target().origin) canvas.timeline.travel (axis, std::max (0.0, y));
 }
 
 /** Brings a time into view, if it isn't: at a quarter of the width, with notes to be seen. */

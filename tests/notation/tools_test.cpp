@@ -203,3 +203,60 @@ TEST_CASE ("chords and humanize", "[notation][tools]")
     CHECK (early > 15);
     CHECK (late > 15);
 }
+
+TEST_CASE ("notes are cut, joined, flipped, reversed and stretched", "[notation][tools]")
+{
+    List cut { note (0, 60, bar), note (0, 64, beat), note (2 * beat, 67, beat) };
+    CHECK (tools::cutAt (cut, 2 * beat));                                       // not the one that begins there
+    CHECK (cut == List { note (0, 60, 2 * beat), note (0, 64, beat), note (2 * beat, 60, 2 * beat), note (2 * beat, 67, beat) });
+    CHECK_FALSE (tools::cutAt (cut, 2 * beat));
+
+    CHECK (tools::join (cut, 0));
+    CHECK (cut == List { note (0, 60, bar), note (0, 64, beat), note (2 * beat, 67, beat) });
+    List apart { note (0), note (beat), note (3 * beat) };
+    CHECK_FALSE (tools::join (apart, 0));
+    CHECK (tools::join (apart, beat));
+    CHECK (apart == List { note (0, 60, beat + sixteenth), note (3 * beat) });
+
+    // In a key it goes by the steps of the key.
+    const auto isWhite = [] (int pitch) { return ! (0b010101001010 >> pitch % 12 & 1); };
+    const List melody { note (0, 60), note (beat, 62), note (2 * beat, 69) };
+    auto inKey = melody, chromatic = melody;
+    tools::flip (inKey, isWhite);
+    tools::flip (chromatic, {});
+    CHECK (inKey == List { note (0, 69), note (beat, 67), note (2 * beat, 60) });
+    CHECK (chromatic == inKey);
+    List steps { note (0, 60), note (beat, 64), note (2 * beat, 65) };
+    tools::flip (steps, isWhite);
+    CHECK (steps == List { note (0, 65), note (beat, 62), note (2 * beat, 60) });
+
+    List line { note (0, 60, beat), note (beat, 62, sixteenth), note (3 * beat, 64, beat) };
+    auto back = line;
+    tools::reverse (back);
+    CHECK (back == List { note (0, 64, beat), note (3 * beat - sixteenth, 62, sixteenth), note (3 * beat, 60, beat) });
+    tools::reverse (back);
+    CHECK (back == line);
+
+    CHECK (tools::stretch (line, 0.5, bar));
+    CHECK (startsOf (line) == std::vector<Ticks> { 0, beat / 2, 3 * beat / 2 });
+    CHECK (line[0].length == beat / 2);
+    CHECK_FALSE (tools::stretch (line, 4, bar));
+    CHECK (line[0].length == beat / 2);
+}
+
+TEST_CASE ("chords are played one note at a time, and notes move into a key", "[notation][tools]")
+{
+    List chord { note (0, 60, bar), note (0, 64, bar), note (0, 67, bar), note (bar, 72) };
+    CHECK (tools::arpeggiate (chord, beat / 2, tools::Stroke::alternate));
+    REQUIRE (chord.size() == 9);
+    std::vector<int> pitches;
+    for (auto& n : chord) pitches.push_back (n.pitch);
+    CHECK (pitches == std::vector { 60, 64, 67, 64, 60, 64, 67, 64, 72 });
+    CHECK (chord[7].start == 7 * beat / 2);
+    CHECK (chord[7].length == beat / 2);
+    CHECK_FALSE (tools::arpeggiate (chord, beat, tools::Stroke::up));
+
+    List off { note (0, 61), note (beat, 64) };
+    tools::fitScale (off, [] (int pitch) { return pitch % 12 == 0 || pitch % 12 == 4; });
+    CHECK (off == List { note (0, 60), note (beat, 64) });
+}

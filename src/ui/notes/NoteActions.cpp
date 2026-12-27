@@ -1,15 +1,28 @@
 #include "NoteActions.h"
 #include "ui/support/NoteDrag.h"
+#include "notation/NoteTools.h"
 #include "ui/support/Snap.h"
 
 namespace daw::ui
 {
+namespace tools = notation::tools;
+
 bool NoteActions::canPerform (Action a) const
 {
     switch (a)
     {
         case Action::paste:         return ! clipboard.empty() && pattern() != nullptr;
         case Action::selectAll:
+        case Action::split:
+        case Action::joinNotes:
+        case Action::chopNotes:
+        case Action::legato:
+        case Action::gridLengths:
+        case Action::flipNotes:
+        case Action::reverseNotes:
+        case Action::halfTime:
+        case Action::doubleTime:
+        case Action::invertSelection:
         case Action::quantize:      return ! notes().empty();
 
         case Action::slideNotes:
@@ -31,6 +44,11 @@ bool NoteActions::canPerform (Action a) const
         case Action::octaveUp:
         case Action::octaveDown:
         case Action::shorter:
+        case Action::nudgeFineLeft:
+        case Action::nudgeFineRight:
+        case Action::louder:
+        case Action::softer:
+        case Action::selectPitch:
         case Action::longer:        return ! selected().empty();
 
         default:                    return false;
@@ -90,6 +108,62 @@ void NoteActions::paste()
     add ("Paste notes", std::move (pasted), growth);
 }
 
+void NoteActions::selectPitches (const std::set<int>& pitches)
+{
+    NoteList found;
+    for (auto& n : notes()) if (pitches.count (n.pitch) > 0) found.push_back (n);
+    workspace.selection.setNotes (state.shown.keysOf (found));
+}
+
+void NoteActions::changeVelocity (int by)
+{
+    change ("Note velocity", [&] (NoteList& list)
+    {
+        for (auto& n : list) n.velocity = std::clamp (n.velocity + by, 1, 127);
+        if (! list.empty()) state.nextVelocity = list.front().velocity;
+    });
+}
+
+/** The next note counts also if it isn't selected. */
+void NoteActions::legato (Ticks gap)
+{
+    auto all = notes();
+    tools::legato (all, gap, pattern()->length);
+    change ("Legato", [&] (NoteList& list)
+    {
+        for (auto& n : list)
+            if (const auto same = std::ranges::find_if (all, [&] (auto& other) { return other.start == n.start && other.pitch == n.pitch; }); same != all.end()) n.length = same->length;
+    });
+}
+
+void NoteActions::cutAtPlayhead()
+{
+    const auto at = workspace.positionInPattern (pattern()->number);
+    auto cut = edits::take (notes(), selected()).chosen;
+    if (cut.empty()) cut = notes();
+    if (! at || ! tools::cutAt (cut, *at)) return workspace.report ({ "there is no note under the playhead to cut" });
+    change ("Slice notes", [&] (NoteList& list) { tools::cutAt (list, *at); });
+}
+
+/** A whole pattern that gets slower gets longer too. */
+void NoteActions::stretch (double by)
+{
+    const auto* p = pattern();
+    const juce::String label = by < 1.0 ? "Twice as fast" : "Half as fast";
+    auto changed = selected().empty() ? notes() : edits::take (notes(), selected()).chosen;
+    if (tools::stretch (changed, by, p->length)) return change (label, [&] (NoteList& list) { tools::stretch (list, by, p->length); });
+    if (! selected().empty()) return workspace.report ({ "there is no room for the notes before the end of the pattern" });
+
+    const auto longer = state.shown.growthTo (2 * p->length - 1);
+    if (! longer) return workspace.report (longer.error());
+    NoteDrag drag (workspace, p->number, label);
+    drag.grow (*longer);
+    tools::stretch (changed, by, std::numeric_limits<Ticks>::max());
+    std::erase_if (changed, [&] (auto& n) { return n.start >= drag.patternLength(); });
+    if (const auto done = drag.update ({ { state.shown.track(), std::move (changed) } }); ! done) return workspace.report (done.error());
+    drag.commit();
+}
+
 void NoteActions::perform (Action a)
 {
     const auto* p = pattern();
@@ -97,15 +171,17 @@ void NoteActions::perform (Action a)
     const auto step = juce::jmax<Ticks> (state.step (state.shown.bar()), notation::ticksPerBeat / 16), length = p->length;
     const auto chosen = [&] { return edits::take (notes(), selected()).chosen; };
 
-    // Folded to the key, up and down go to the next pitch of the scale.
-    const auto shiftRows = [&] (int rows)
+    const auto hearHighest = [&]
     {
-        change ("Move notes", [&] (NoteList& list) { state.rows.raise (list, rows); });
-
         const auto now = chosen();
         const auto highest = std::max_element (now.begin(), now.end(), [] (auto& a, auto& b) { return a.pitch < b.pitch; });
         if (highest != now.end() && state.playsNotes && ! workspace.transport.isPlaying()) workspace.transport.audition (state.shown.track(), highest->pitch, highest->velocity);
     };
+
+    // Folded to the key, up and down go to the next pitch of the scale.
+    const auto shiftRows = [&] (int rows) { change ("Move notes", [&] (NoteList& list) { state.rows.raise (list, rows); }); hearHighest(); };
+    const auto shiftOctave = [&] (int by) { change (by > 0 ? "Octave up" : "Octave down", [&] (NoteList& list) { edits::move (list, 0, 12 * by, length, step); }); hearHighest(); };
+    const auto nudge = [&] (Ticks by) { change ("Move notes", [=] (NoteList& list) { edits::move (list, by, 0, length, step); }); };
 
     switch (a)
     {
@@ -162,12 +238,43 @@ void NoteActions::perform (Action a)
         case Action::paste:         paste(); break;
         case Action::selectAll:     workspace.selection.setNotes (state.shown.keysOf (notes())); break;
         case Action::selectNone:    workspace.selection.setNotes ({}); break;
-        case Action::nudgeLeft:     change ("Move notes", [=] (NoteList& list) { edits::move (list, -step, 0, length, step); }); break;
-        case Action::nudgeRight:    change ("Move notes", [=] (NoteList& list) { edits::move (list, step, 0, length, step); }); break;
+        case Action::nudgeLeft:     nudge (-step); break;
+        case Action::nudgeRight:    nudge (step); break;
+        case Action::nudgeFineLeft:     nudge (-notation::ticksPerBeat / 32); break;
+        case Action::nudgeFineRight:    nudge (notation::ticksPerBeat / 32); break;
+        case Action::louder:        changeVelocity (5); break;
+        case Action::softer:        changeVelocity (-5); break;
+        case Action::split:         cutAtPlayhead(); break;
+
+        case Action::joinNotes:
+            // Those that were picked are joined whatever is between them, and otherwise only those that touch.
+            change ("Join notes", [&] (NoteList& list)
+            {
+                if (! tools::join (list, selected().empty() ? notation::ticksPerBeat / 64 : length)) workspace.report ({ "there are no notes of the same pitch to join" });
+            });
+            break;
+
+        case Action::chopNotes:     change ("Chop", [=] (NoteList& list) { tools::chop (list, step); }); break;
+        case Action::legato:        legato (0); break;
+        case Action::gridLengths:   change ("Note length", [=] (NoteList& list) { for (auto& n : list) n.length = step; }); break;
+        case Action::reverseNotes:  change ("Reverse notes", [] (NoteList& list) { tools::reverse (list); }); break;
+        case Action::flipNotes:     change ("Flip notes", [this] (NoteList& list) { tools::flip (list, [this] (int pitch) { return state.key && state.key->contains (pitch); }); }); break;
+        case Action::halfTime:      stretch (0.5); break;
+        case Action::doubleTime:    stretch (2.0); break;
+        case Action::invertSelection:   workspace.selection.setNotes (state.shown.keysOf (edits::take (notes(), selected()).others)); break;
+
+        case Action::selectPitch:
+        {
+            std::set<int> pitches;
+            for (auto& n : chosen()) pitches.insert (n.pitch);
+            selectPitches (pitches);
+            break;
+        }
+
         case Action::nudgeUp:       shiftRows (1); break;
         case Action::nudgeDown:     shiftRows (-1); break;
-        case Action::octaveUp:      change ("Octave up", [=] (NoteList& list) { edits::move (list, 0, 12, length, step); }); break;
-        case Action::octaveDown:    change ("Octave down", [=] (NoteList& list) { edits::move (list, 0, -12, length, step); }); break;
+        case Action::octaveUp:      shiftOctave (1); break;
+        case Action::octaveDown:    shiftOctave (-1); break;
         case Action::shorter:       change ("Note length", [=] (NoteList& list) { edits::resize (list, -step, true, step, length); }); break;
         case Action::longer:        change ("Note length", [=] (NoteList& list) { edits::resize (list, step, true, step, length); }); break;
         case Action::quantize:      change ("Quantize", [=] (NoteList& list) { edits::quantize (list, step, length); }); break;

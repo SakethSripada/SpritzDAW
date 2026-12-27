@@ -391,7 +391,8 @@ void NotesView::performAction (Action a)
 
         default:
             if (patternActions.canPerform (a)) return patternActions.perform (a, *this);
-            return noteActions.perform (a);
+            noteActions.perform (a);
+            if (a >= Action::nudgeLeft && a <= Action::octaveDown) followSelection (a);
     }
 }
 

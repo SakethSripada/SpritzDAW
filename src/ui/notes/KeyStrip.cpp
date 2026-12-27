@@ -1,4 +1,5 @@
 #include "KeyStrip.h"
+#include "ui/support/NoteEdits.h"
 #include "commands/TrackSound.h"
 #include "library/Catalog.h"
 #include "ui/theme/Surface.h"
@@ -115,7 +116,19 @@ void KeyStrip::press (int pitch, int velocity)
 }
 
 // Further from the edge is louder, as the front of a key is easier to hit hard.
-void KeyStrip::mouseDown (const juce::MouseEvent& e)    { press (state.rows.pitchAt (e.y + state.top()), juce::jlimit (30, 127, 30 + e.x * 97 / getWidth())); }
+void KeyStrip::mouseDown (const juce::MouseEvent& e)
+{
+    const int pitch = state.rows.pitchAt (e.y + state.top());
+    if (e.mods.isShiftDown() && pressed < 0)
+    {
+        auto keys = state.shown.selected();
+        for (auto& key : state.shown.keysOf (steps::atPitch (state.shown.notes(), pitch)))
+            if (std::ranges::find (keys, key) == keys.end()) keys.push_back (key);
+        workspace.selection.setNotes (std::move (keys));
+    }
+    press (pitch, juce::jlimit (30, 127, 30 + e.x * 97 / getWidth()));
+}
+
 void KeyStrip::mouseDrag (const juce::MouseEvent& e)    { mouseDown (e); }
 void KeyStrip::mouseUp (const juce::MouseEvent&)        { press (-1, 0); }
 
@@ -123,6 +136,6 @@ Hint KeyStrip::hintAt (juce::Point<int> p, juce::ModifierKeys)
 {
     const int pitch = state.rows.pitchAt (p.y + state.top());
     const auto name = names.find (pitch);
-    return { pitchName (pitch, state.key) + (name != names.end() ? ", " + capitalized (name->second) : juce::String()), { { "Click", "Play" } } };
+    return { pitchName (pitch, state.key) + (name != names.end() ? ", " + capitalized (name->second) : juce::String()), { { "Click", "Play" }, { "Shift click", "Select its notes" } } };
 }
 }

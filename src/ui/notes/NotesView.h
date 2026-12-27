@@ -74,6 +74,7 @@ private:
     struct Place { TimeAxis axis; int pitch = 60; double inside = 0.5; int rowHeight = 1; };
     Place placeNow() const;
     double scrollTo (const Place&) const;
+    void followSelection (Action moved);
 
     /** Where each lane of each pattern was looked at last, by pattern and track. */
     std::map<std::pair<int, int>, Place> places;

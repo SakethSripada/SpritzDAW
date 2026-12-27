@@ -30,6 +30,11 @@ PatternBar::PatternBar (Workspace& w, const ShownNotes& s) : workspace (w), show
         menu.addSubMenu ("Ready pattern at the playhead", actions.readyMenu (workspace.transport.position()));
         const bool isChosen = actions.canPerform (Action::renamePattern);
         menu.addItem ("Rename pattern", isChosen, false, [this] { actions.perform (Action::renamePattern, *this); });
+        menu.addItem ("Double its length", isChosen, false, [this]
+        {
+            if (const auto* p = shown.item())
+                workspace.run ("Double the pattern", "pattern.repeat(" + toJuce (Ref { Kind::pattern, p->number }.toString()) + ", to=" + toJuce (notation::printTicks (2 * p->length)) + ")");
+        });
         menu.addItem ("Delete pattern", isChosen, false, [this] { actions.perform (Action::deletePattern, *this); });
     };
 }

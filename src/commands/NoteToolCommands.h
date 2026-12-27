@@ -106,6 +106,96 @@ struct NotesLegato
     static Result<Out> run (Transaction&, const Args&);
 };
 
+struct NotesJoin
+{
+    static constexpr std::string_view id = "notes.join";
+    static constexpr std::string_view doc = "Make one long note out of notes of the same pitch that follow each other.";
+    static constexpr std::string_view example = "b = track.add('Bass'); p = pattern.add(b, notes='C2@1 C2@2 E2@3'); notes.join(p)";
+
+    struct Args { NoteSource pattern; double gap = 0; std::optional<std::string> where; };
+    using Out = Ok;
+
+    static constexpr auto args = std::tuple {
+        arg ("pattern", &Args::pattern, notesArgument),
+        arg ("gap",     &Args::gap,     "The most beats of silence between them").range (0, 64, Unit::none).optional(),
+        arg ("where",   &Args::where,   whereArgument)
+    };
+
+    static Result<Out> run (Transaction&, const Args&);
+};
+
+struct NotesFlip
+{
+    static constexpr std::string_view id = "notes.flip";
+    static constexpr std::string_view doc = "Turn notes upside down, or play them from the last to the first.";
+    static constexpr std::string_view example = "k = track.add('Keys'); p = pattern.add(k, notes='C4@1 E4@2 G4@3'); notes.flip(p); notes.flip(p, way=time)";
+
+    struct Args { NoteSource pattern; std::string way = "pitch"; std::optional<std::string> where; };
+    using Out = Ok;
+
+    static constexpr auto args = std::tuple {
+        arg ("pattern", &Args::pattern, notesArgument),
+        arg ("way",     &Args::way,     "pitch or time").optional(),
+        arg ("where",   &Args::where,   whereArgument)
+    };
+
+    static Result<Out> run (Transaction&, const Args&);
+};
+
+struct NotesStretch
+{
+    static constexpr std::string_view id = "notes.stretch";
+    static constexpr std::string_view doc = "Play notes faster or slower: their starts and lengths change alike, from the first note on.";
+    static constexpr std::string_view example = "k = track.add('Keys'); p = pattern.add(k, len=2bar, notes='C4@1 E4@2 G4@3'); notes.stretch(p, by=0.5)";
+
+    struct Args { NoteSource pattern; double by = 2; std::optional<std::string> where; };
+    using Out = Ok;
+
+    static constexpr auto args = std::tuple {
+        arg ("pattern", &Args::pattern, notesArgument),
+        arg ("by",      &Args::by,      "2 is half as fast, 0.5 twice as fast").range (0.05, 20, Unit::none),
+        arg ("where",   &Args::where,   whereArgument)
+    };
+
+    static Result<Out> run (Transaction&, const Args&);
+};
+
+struct NotesArpeggiate
+{
+    static constexpr std::string_view id = "notes.arpeggiate";
+    static constexpr std::string_view doc = "Play the notes of chords one after the other, again and again for as long as they last.";
+    static constexpr std::string_view example = "k = track.add('Keys'); p = pattern.add(k, notes='{Am7}@1:4'); notes.arpeggiate(p, step=1/4, order=alternate)";
+
+    struct Args { NoteSource pattern; std::optional<Beats> step; std::string order = "up"; std::optional<std::string> where; };
+    using Out = Ok;
+
+    static constexpr auto args = std::tuple {
+        arg ("pattern", &Args::pattern, notesArgument),
+        arg ("step",    &Args::step,    "Beats from one note to the next; 1/4, a sixteenth, without"),
+        arg ("order",   &Args::order,   "up, down or alternate").optional(),
+        arg ("where",   &Args::where,   whereArgument)
+    };
+
+    static Result<Out> run (Transaction&, const Args&);
+};
+
+struct NotesFit
+{
+    static constexpr std::string_view id = "notes.fit";
+    static constexpr std::string_view doc = "Move the notes that aren't in the song's key to the nearest ones that are.";
+    static constexpr std::string_view example = "k = track.add('Keys'); p = pattern.add(k, notes='C4@1 C#4@2 G4@3'); song.key = C; notes.fit(p)";
+
+    struct Args { NoteSource pattern; std::optional<std::string> where; };
+    using Out = Ok;
+
+    static constexpr auto args = std::tuple {
+        arg ("pattern", &Args::pattern, notesArgument),
+        arg ("where",   &Args::where,   whereArgument)
+    };
+
+    static Result<Out> run (Transaction&, const Args&);
+};
+
 struct NotesChord
 {
     static constexpr std::string_view id = "notes.chord";
