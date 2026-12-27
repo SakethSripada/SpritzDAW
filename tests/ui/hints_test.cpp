@@ -134,3 +134,22 @@ TEST_CASE ("a track row says why it is silent and a click cures it", "[ui][silen
     CHECK_FALSE (scene.track (1)->solo);
     CHECK (scene.silenceText (2).isEmpty());
 }
+
+TEST_CASE ("the status says for a while that sound broke up", "[ui][hints]")
+{
+    juce::Component window;
+    ui::HintBar bar (window);
+    juce::uint32 now = 1000;
+    bar.clock = [&] { return now; };
+
+    bar.setStatus ({ 48000, 10, 0.2, 512, 0 });
+    const auto usual = bar.shownStatus();
+    bar.setStatus ({ 48000, 10, 0.2, 512, 1 });
+    CHECK (bar.shownStatus() == "1 dropout");
+    now += 9000;
+    bar.setStatus ({ 48000, 10, 0.2, 512, 3 });
+    CHECK (bar.shownStatus() == "3 dropouts");
+    now += 10500;
+    bar.setStatus ({ 48000, 10, 0.2, 512, 3 });
+    CHECK (bar.shownStatus() == usual);
+}

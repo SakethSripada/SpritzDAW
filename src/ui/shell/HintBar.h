@@ -16,8 +16,9 @@ public:
     explicit HintBar (juce::Component& window);
     ~HintBar() override;
 
-    struct Status { double sampleRate = 0, latencyMs = 0, load = 0; int blockSize = 0; };
+    struct Status { double sampleRate = 0, latencyMs = 0, load = 0; int blockSize = 0, dropouts = 0; };
     void setStatus (const Status&);
+    const juce::String& shownStatus() const         { return status; }
     std::function<void()> onStatusClicked;
 
     /** What goes on in the background and how far it is, in place of the status. Empty when nothing does. A click cancels it. */
@@ -88,6 +89,8 @@ private:
 
     juce::uint32 messageTime = 0;
     bool isProblem = false, isLoadHigh = false;
+    int dropouts = 0;
+    std::optional<juce::uint32> droppedOut;             // when that last happened, for as long as it is said
 
     juce::Rectangle<int> statusArea() const         { return getLocalBounds().removeFromRight (250); }
 };

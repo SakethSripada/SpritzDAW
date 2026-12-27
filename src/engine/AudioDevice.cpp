@@ -35,6 +35,7 @@ AudioDeviceStatus audioDeviceStatus (te::Engine& engine)
     status.sampleRate = device->getCurrentSampleRate();
     status.blockSize = device->getCurrentBufferSizeSamples();
     status.latencyMs = status.sampleRate > 0 ? 1000.0 * (device->getOutputLatencyInSamples() + status.blockSize) / status.sampleRate : 0.0;
+    status.dropouts = manager.getXRunCount();
     status.load = engine.getDeviceManager().getCpuUsage();
     return status;
 }

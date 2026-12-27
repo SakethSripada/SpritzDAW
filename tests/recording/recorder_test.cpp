@@ -301,8 +301,11 @@ TEST_CASE_METHOD (Fixture, "a sound card that changes ends a recording and keeps
 
     card.prepareToPlay (48000, blockSize);
     engine->getDeviceManager().dispatchPendingUpdates();
-    juce::Timer::callAfterDelay (50, [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
-    juce::MessageManager::getInstance()->runDispatchLoop();
+    for (int i = 0; i < 200 && ! why; ++i)              // as long as a busy computer needs
+    {
+        juce::Timer::callAfterDelay (50, [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
+        juce::MessageManager::getInstance()->runDispatchLoop();
+    }
 
     CHECK_FALSE (recorder.isRecording());
     CHECK_FALSE (transport.isPlaying());

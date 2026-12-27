@@ -17,7 +17,12 @@ HintBar::~HintBar()     { window.removeMouseListener (&watcher); }
 
 void HintBar::setStatus (const Status& s)
 {
-    const auto device = s.sampleRate <= 0 ? juce::String ("No speakers or headphones chosen")
+    // Sound that broke up is said for a while. The count begins again with another device.
+    if (s.dropouts > dropouts)                                          droppedOut = clock();
+    else if (droppedOut && clock() - *droppedOut > 10000u)              droppedOut.reset();
+    dropouts = s.dropouts;
+
+    const auto device = droppedOut ? juce::String (dropouts) + (dropouts == 1 ? " dropout" : " dropouts") : s.sampleRate <= 0 ? juce::String ("No speakers or headphones chosen")
                                           : juce::String (s.sampleRate / 1000.0, s.sampleRate == std::floor (s.sampleRate / 1000.0) * 1000.0 ? 0 : 1) + " kHz    "
                                               + juce::String (s.blockSize) + " smp  " + juce::String (s.latencyMs, 1) + " ms";
     const auto dsp = s.sampleRate <= 0 ? juce::String() : "DSP " + juce::String (juce::roundToInt (s.load * 100.0)) + "%";
@@ -136,6 +141,7 @@ void HintBar::paint (juce::Graphics& g)
     }
 
     g.setColour (color::text2);
+    if (work.isEmpty()) g.setColour (droppedOut ? color::mute : color::text2);
     if (work.isEmpty()) drawText (g, status, TextStyle::body, right, juce::Justification::centredRight);
     area.setRight (statusArea().getX() - size::gap);
 

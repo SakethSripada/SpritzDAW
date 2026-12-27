@@ -340,7 +340,7 @@ void MainView::frame (double seconds)
     if (seconds - lastStatus < 0.5 || ! app.audioStatus) return;
     lastStatus = seconds;
     const auto status = app.audioStatus();
-    hints.setStatus ({ status.sampleRate, status.latencyMs, status.load, status.blockSize });
+    hints.setStatus ({ status.sampleRate, status.latencyMs, status.load, status.blockSize, status.dropouts });
 
     if (status.problem.isEmpty()) deviceBar.hide();
     else                          deviceBar.show (status.problem, { { "Choose", [this] { perform (Action::settings); } } });

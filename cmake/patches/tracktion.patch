@@ -1315,6 +1315,23 @@ index 2f55d8c..aef71fd 100644
  
              numSamplesDone += numSamplesThisBlock;
              numSamplesLeft -= numSamplesThisBlock;
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_TracktionNodePlayer.h b/modules/tracktion_engine/playback/graph/tracktion_TracktionNodePlayer.h
+index e49b60d..08f7b92 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_TracktionNodePlayer.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_TracktionNodePlayer.h
+@@ -52,6 +52,12 @@ public:
+         This can be 0 in which case only the process calling thread will be used for processing.
+         N.B. this will pause processing whilst updating the threads so there will be a gap in the audio.
+     */
++    /** DAW: The threads join another workgroup, that of a new device. */
++    void setAudioWorkgroup (juce::AudioWorkgroup workgroup)
++    {
++        nodePlayer.setAudioWorkgroup (std::move (workgroup));
++    }
++
+     void setNumThreads (size_t numThreads)
+     {
+         nodePlayer.setNumThreads (numThreads);
 diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
 index 1993f02..c8c600e 100644
 --- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
@@ -1876,10 +1893,29 @@ index 5011615..9ca145a 100644
          lastMIDIDeviceList = std::make_unique<MIDIDeviceList>();
  
 diff --git a/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp b/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
-index a75ca78..afc40ac 100644
+index a75ca78..06ca872 100644
 --- a/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
 +++ b/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
-@@ -242,6 +242,12 @@ struct EditPlaybackContext::NodePlaybackContext
+@@ -52,8 +52,8 @@ namespace EditPlaybackContextInternal
+             return 0;
+ 
+         auto wg = getAudioWorkgroupIfEnabled (edit.engine);
+-        return wg ? wg.getMaxParallelThreadCount() - 1
+-                  : static_cast<size_t> (juce::SystemStats::getNumCpus() - 1);
++        const auto cores = static_cast<size_t> (std::max (1, tracktion::graph::getNumCoresForRealtime()));      // DAW: was all of them
++        return (wg ? std::clamp (wg.getMaxParallelThreadCount(), size_t (1), cores) : cores) - 1;
+     }
+ }
+ 
+@@ -204,6 +204,7 @@ struct EditPlaybackContext::NodePlaybackContext
+         nodeSampleRate = sampleRate;
+         nodeBlockSize = blockSize;
+         blockSize = juce::roundToInt (blockSize * (1.0 + (10.0 * 0.01))); // max speed comp
++        player.setAudioWorkgroup (EditPlaybackContextInternal::getAudioWorkgroupIfEnabled (editPlaybackContext.edit.engine));       // DAW: the device may be another one
+         player.setLatencyCompensationEnabled (editPlaybackContext.edit.isLatencyCompensationEnabled());
+         player.setNode (std::move (node), sampleRate, blockSize);
+ 
+@@ -242,6 +243,12 @@ struct EditPlaybackContext::NodePlaybackContext
          playPending.store (true, std::memory_order_release);
      }
  
@@ -1892,7 +1928,7 @@ index a75ca78..afc40ac 100644
      bool isPlayPending() const
      {
          return playPending.load (std::memory_order_acquire);
-@@ -499,7 +505,20 @@ EditPlaybackContext::ScopedDeviceListReleaser::ScopedDeviceListReleaser (EditPla
+@@ -499,7 +506,20 @@ EditPlaybackContext::ScopedDeviceListReleaser::ScopedDeviceListReleaser (EditPla
  EditPlaybackContext::ScopedDeviceListReleaser::~ScopedDeviceListReleaser()
  {
      if (shouldReallocate)
@@ -1913,7 +1949,7 @@ index a75ca78..afc40ac 100644
  }
  
  //==============================================================================
-@@ -641,8 +660,11 @@ void EditPlaybackContext::clearNodes()
+@@ -641,8 +661,11 @@ void EditPlaybackContext::clearNodes()
          mo->stop();
  
      {
@@ -1926,7 +1962,7 @@ index a75ca78..afc40ac 100644
  
          for (auto mi : midiInputs)
              mi->prepareToStopRecording (params.targetsToStop);
-@@ -1187,6 +1209,13 @@ void EditPlaybackContext::postPlay()
+@@ -1187,6 +1210,13 @@ void EditPlaybackContext::postPlay()
          nodePlaybackContext->postPlay();
  }
  
@@ -2783,6 +2819,24 @@ index ca7edbc..ee5635c 100644
      DECLARE_ID (BREAKPOINTOSCILLATOR)
      DECLARE_ID (STEP)
      DECLARE_ID (ENVELOPEFOLLOWER)
+diff --git a/modules/tracktion_graph/tracktion_graph.cpp b/modules/tracktion_graph/tracktion_graph.cpp
+index 06e3027..51f65f5 100644
+--- a/modules/tracktion_graph/tracktion_graph.cpp
++++ b/modules/tracktion_graph/tracktion_graph.cpp
+@@ -19,6 +19,13 @@
+ 
+ //==============================================================================
+ #include <juce_audio_formats/juce_audio_formats.h>
++
++#ifdef __APPLE__       // DAW
++ #include <mach/mach.h>
++ #include <pthread.h>
++ #include <sys/sysctl.h>
++#endif
++
+ #include <tracktion_core/tracktion_TestConfig.h>
+ 
+ //==============================================================================
 diff --git a/modules/tracktion_graph/tracktion_graph.h b/modules/tracktion_graph/tracktion_graph.h
 index a71deec..87d6683 100644
 --- a/modules/tracktion_graph/tracktion_graph.h
@@ -2953,6 +3007,41 @@ index b96ae27..68bae22 100644
              auto getOwnedNode = [this] (auto nodeToFind)
              {
                  for (auto& ownedN : ownedNodes)
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
+index 9e37688..c713bd5 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
+@@ -44,6 +44,16 @@ void LockFreeMultiThreadedNodePlayer::setNumThreads (size_t newNumThreads)
+     createThreads();
+ }
+ 
++void LockFreeMultiThreadedNodePlayer::setAudioWorkgroup (juce::AudioWorkgroup newWorkgroup)
++{
++    if (newWorkgroup == audioWorkgroup)
++        return;
++
++    clearThreads();
++    audioWorkgroup = std::move (newWorkgroup);
++    createThreads();
++}
++
+ void LockFreeMultiThreadedNodePlayer::setNode (std::unique_ptr<Node> newNode)
+ {
+     setNode (std::move (newNode), getSampleRate(), blockSize);
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h
+index d1a8168..8c0bf9c 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h
+@@ -231,6 +231,9 @@ public:
+     */
+     void setNumThreads (size_t);
+ 
++    /** DAW: The threads join another workgroup, that of a new device. */
++    void setAudioWorkgroup (juce::AudioWorkgroup);
++
+     /** Sets the Node to process. */
+     void setNode (std::unique_ptr<Node>);
+ 
 diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_Node.h b/modules/tracktion_graph/tracktion_graph/tracktion_Node.h
 index a6833bc..5ed35d4 100644
 --- a/modules/tracktion_graph/tracktion_graph/tracktion_Node.h
@@ -2990,6 +3079,225 @@ index a6833bc..5ed35d4 100644
  };
  
  
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_NodePlayerThreadPools.cpp b/modules/tracktion_graph/tracktion_graph/tracktion_NodePlayerThreadPools.cpp
+index 489942b..17965a4 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_NodePlayerThreadPools.cpp
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_NodePlayerThreadPools.cpp
+@@ -28,6 +28,44 @@ namespace
+         tracktion::core::pause();
+         tracktion::core::pause();
+     }
++
++    /** DAW: Makes a worker as urgent as the audio thread that waits for it. A thread on a Mac can only do that for itself, and
++        has to say how long a block lasts, which isn't known yet when the workers begin and changes with the device.
++    */
++    struct RealtimeWorker
++    {
++        explicit RealtimeWorker (LockFreeMultiThreadedNodePlayer& p)  : player (p)    { update(); }
++
++        /** For the thread that makes the worker. */
++        static void prepare ([[maybe_unused]] std::thread& worker)
++        {
++           #if ! JUCE_MAC
++            setThreadPriority (worker, 10);
++           #endif
++        }
++
++        /** For the worker itself. Costs nothing unless something changed. */
++        void update()
++        {
++           #if JUCE_MAC
++            const auto newBlockSize = player.getBlockSize();
++            const auto newSampleRate = player.getSampleRate();
++
++            if ((newBlockSize == blockSize && newSampleRate == sampleRate) || newBlockSize <= 0 || newSampleRate <= 0.0)
++                return;
++
++            blockSize = newBlockSize;
++            sampleRate = newSampleRate;
++            tryToUpgradeCurrentThreadToRealtime (juce::Thread::RealtimeOptions()
++                                                    .withPriority (10)
++                                                    .withApproximateAudioProcessingTime (blockSize, sampleRate));
++           #endif
++        }
++
++        LockFreeMultiThreadedNodePlayer& player;
++        [[maybe_unused]] int blockSize = 0;
++        [[maybe_unused]] double sampleRate = 0.0;
++    };
+ }
+ 
+ 
+@@ -48,15 +86,10 @@ struct ThreadPoolCV : public LockFreeMultiThreadedNodePlayer::ThreadPool
+         resetExitSignal();
+         workgroup = workgroupToUse;
+ 
+-        const auto rtOpts = juce::Thread::RealtimeOptions()
+-                      .withPriority (10)
+-                      .withApproximateAudioProcessingTime (player.getBlockSize(), player.getSampleRate());
+-
+         for (size_t i = 0; i < numThreads; ++i)
+         {
+             threads.emplace_back ([this] { runThread(); });
+-            setThreadPriority (threads.back(), 10);
+-            tryToUpgradeCurrentThreadToRealtime (rtOpts);
++            RealtimeWorker::prepare (threads.back());
+         }
+     }
+ 
+@@ -151,6 +184,7 @@ private:
+ 
+     void runThread()
+     {
++        RealtimeWorker realtime (player);
+         juce::WorkgroupToken token;
+         workgroup.join (token);
+ 
+@@ -159,6 +193,8 @@ private:
+             if (shouldExit())
+                 return;
+ 
++            realtime.update();
++
+             if (! process())
+                 wait();
+         }
+@@ -183,15 +219,10 @@ struct ThreadPoolRT : public LockFreeMultiThreadedNodePlayer::ThreadPool
+         resetExitSignal();
+         workgroup = workgroupToUse;
+ 
+-        const auto rtOpts = juce::Thread::RealtimeOptions()
+-                      .withPriority (10)
+-                      .withApproximateAudioProcessingTime (player.getBlockSize(), player.getSampleRate());
+-
+         for (size_t i = 0; i < numThreads; ++i)
+         {
+             threads.emplace_back ([this] { runThread(); });
+-            setThreadPriority (threads.back(), 10);
+-            tryToUpgradeCurrentThreadToRealtime (rtOpts);
++            RealtimeWorker::prepare (threads.back());
+         }
+     }
+ 
+@@ -255,6 +286,7 @@ private:
+ 
+     void runThread()
+     {
++        RealtimeWorker realtime (player);
+         juce::WorkgroupToken token;
+         workgroup.join (token);
+ 
+@@ -263,6 +295,8 @@ private:
+             if (shouldExit())
+                 return;
+ 
++            realtime.update();
++
+             if (! process())
+                 wait();
+         }
+@@ -293,15 +327,10 @@ struct ThreadPoolHybrid : public LockFreeMultiThreadedNodePlayer::ThreadPool
+         resetExitSignal();
+         workgroup = workgroupToUse;
+ 
+-        const auto rtOpts = juce::Thread::RealtimeOptions()
+-                              .withPriority (10)
+-                              .withApproximateAudioProcessingTime (player.getBlockSize(), player.getSampleRate());
+-
+         for (size_t i = 0; i < numThreads; ++i)
+         {
+             threads.emplace_back ([this] { runThread(); });
+-            setThreadPriority (threads.back(), 10);
+-            tryToUpgradeCurrentThreadToRealtime (rtOpts);
++            RealtimeWorker::prepare (threads.back());
+         }
+     }
+ 
+@@ -415,6 +444,7 @@ private:
+ 
+     void runThread()
+     {
++        RealtimeWorker realtime (player);
+         juce::WorkgroupToken token;
+         workgroup.join (token);
+ 
+@@ -423,6 +453,8 @@ private:
+             if (shouldExit())
+                 return;
+ 
++            realtime.update();
++
+             if (! process())
+                 wait();
+         }
+@@ -449,15 +481,10 @@ struct ThreadPoolSem : public LockFreeMultiThreadedNodePlayer::ThreadPool
+         semaphore = std::make_unique<SemaphoreType> ((int) numThreads);
+         workgroup = workgroupToUse;
+ 
+-        const auto rtOpts = juce::Thread::RealtimeOptions()
+-                      .withPriority (10)
+-                      .withApproximateAudioProcessingTime (player.getBlockSize(), player.getSampleRate());
+-
+         for (size_t i = 0; i < numThreads; ++i)
+         {
+             threads.emplace_back ([this] { runThread(); });
+-            setThreadPriority (threads.back(), 10);
+-            tryToUpgradeCurrentThreadToRealtime (rtOpts);
++            RealtimeWorker::prepare (threads.back());
+         }
+     }
+ 
+@@ -522,6 +549,7 @@ private:
+ 
+     void runThread()
+     {
++        RealtimeWorker realtime (player);
+         juce::WorkgroupToken token;
+         workgroup.join (token);
+ 
+@@ -530,6 +558,8 @@ private:
+             if (shouldExit())
+                 return;
+ 
++            realtime.update();
++
+             if (! process())
+                 wait();
+         }
+@@ -556,15 +586,10 @@ struct ThreadPoolSemHybrid : public LockFreeMultiThreadedNodePlayer::ThreadPool
+         semaphore = std::make_unique<SemaphoreType> ((int) numThreads);
+         workgroup = workgroupToUse;
+ 
+-        const auto rtOpts = juce::Thread::RealtimeOptions()
+-                      .withPriority (10)
+-                      .withApproximateAudioProcessingTime (player.getBlockSize(), player.getSampleRate());
+-
+         for (size_t i = 0; i < numThreads; ++i)
+         {
+             threads.emplace_back ([this] { runThread(); });
+-            setThreadPriority (threads.back(), 10);
+-            tryToUpgradeCurrentThreadToRealtime (rtOpts);
++            RealtimeWorker::prepare (threads.back());
+         }
+     }
+ 
+@@ -654,6 +679,7 @@ private:
+ 
+     void runThread()
+     {
++        RealtimeWorker realtime (player);
+         juce::WorkgroupToken token;
+         workgroup.join (token);
+         
+@@ -664,6 +690,8 @@ private:
+             if (shouldExit())
+                 return;
+ 
++            realtime.update();
++
+             if (! process())
+                 wait();
+         }
 diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h b/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h
 index 9a282a6..91e74d9 100644
 --- a/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h
@@ -3307,3 +3615,59 @@ index 0000000..990dc59
 +};
 +
 +}
+diff --git a/modules/tracktion_graph/utilities/tracktion_Threads.cpp b/modules/tracktion_graph/utilities/tracktion_Threads.cpp
+index 497adb3..7601a82 100644
+--- a/modules/tracktion_graph/utilities/tracktion_Threads.cpp
++++ b/modules/tracktion_graph/utilities/tracktion_Threads.cpp
+@@ -113,6 +113,34 @@ namespace tracktion::inline graph {
+     }
+ #endif
+ 
++bool isCurrentThreadRealtime()
++{
++   #if JUCE_MAC
++    thread_time_constraint_policy_data_t policy {};
++    mach_msg_type_number_t count = THREAD_TIME_CONSTRAINT_POLICY_COUNT;
++    boolean_t isDefault = false;
++
++    return thread_policy_get (pthread_mach_thread_np (pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
++                              (thread_policy_t) &policy, &count, &isDefault) == KERN_SUCCESS
++            && ! isDefault && policy.computation > 0;
++   #else
++    return false;
++   #endif
++}
++
++int getNumCoresForRealtime()
++{
++   #if JUCE_MAC
++    int cores = 0;
++    size_t size = sizeof (cores);
++
++    if (sysctlbyname ("hw.perflevel0.physicalcpu", &cores, &size, nullptr, 0) == 0 && cores > 0)
++        return cores;
++   #endif
++
++    return juce::SystemStats::getNumCpus();
++}
++
+ bool setThreadPriority (std::thread& t, int priority)
+ {
+     return setThreadPriority (t.native_handle(), priority);
+diff --git a/modules/tracktion_graph/utilities/tracktion_Threads.h b/modules/tracktion_graph/utilities/tracktion_Threads.h
+index 1517e22..c0e82a6 100644
+--- a/modules/tracktion_graph/utilities/tracktion_Threads.h
++++ b/modules/tracktion_graph/utilities/tracktion_Threads.h
+@@ -24,4 +24,12 @@ bool setThreadPriority (std::thread&, int priority);
+ /** Tries to upgrade the current thread to realtime priority. */
+ bool tryToUpgradeCurrentThreadToRealtime (const juce::Thread::RealtimeOptions&);
+ 
++/** DAW: Whether the current thread has a realtime priority. Always false except on a Mac. */
++bool isCurrentThreadRealtime();
++
++/** DAW: The cores that are fast enough for audio with a deadline. Apple's processors also have slow ones, and a block is only
++    ready when the last thread is.
++*/
++int getNumCoresForRealtime();
++
+ } // namespace tracktion::inline graph

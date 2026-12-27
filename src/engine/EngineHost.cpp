@@ -175,6 +175,9 @@ std::unique_ptr<te::Engine> createEngine (const juce::String& applicationName)
     // that comes late is heard as a click at most, and often not at all.
     engine->getDeviceManager().setCpuLimitBeforeMuting (std::numeric_limits<double>::max());
 
+    // macOS then runs the threads of a block together with the device's own, on its fast cores.
+    te::EditPlaybackContext::enableAudioWorkgroup (true);
+
     engine->getPluginManager().createBuiltInType<devices::DevicePlugin>();
     engine->getPluginManager().createBuiltInType<TrackTap>();
     engine->getPluginManager().createBuiltInType<PluginOutput>();
