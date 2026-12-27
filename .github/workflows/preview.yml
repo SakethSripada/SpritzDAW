@@ -7,11 +7,11 @@ on:
     inputs:
       run:
         description: The number of the run that built the files
-        default: '51882722747'
+        default: '52143361689'
         required: true
       tag:
         description: The name of the preview
-        default: preview-1
+        default: preview-2
         required: true
 
 permissions:
