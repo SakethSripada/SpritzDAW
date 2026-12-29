@@ -25,8 +25,25 @@ if [ -n "${SIGN_IDENTITY:-}" ]; then
     codesign --force --sign "$SIGN_IDENTITY" --timestamp "$image"
 
     if [ -n "${APPLE_ID:-}" ]; then
-        xcrun notarytool submit "$image" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM" --password "$APPLE_PASSWORD" --wait
-        xcrun stapler staple "$image"
-        spctl --assess --type open --context context:primary-signature --verbose "$image"
+        # Apple can hold the first ones of a new account for days. The image is good without the ticket too: a Mac asks Apple
+        # for it when the image is opened, and finds it as soon as Apple is done.
+        account=(--apple-id "$APPLE_ID" --team-id "$APPLE_TEAM" --password "$APPLE_PASSWORD")
+        sent=$(xcrun notarytool submit "$image" "${account[@]}")
+        id=$(sed -n 's/^ *id: *//p' <<< "$sent" | tail -1)
+        [ -n "$id" ] || { echo "Apple didn't take the image" >&2; exit 1; }
+        xcrun notarytool wait "$id" "${account[@]}" --timeout "${NOTARY_TIMEOUT:-45m}" || true
+        status=$(xcrun notarytool info "$id" "${account[@]}" | sed -n 's/^ *status: *//p')
+
+        case "$status" in
+            Accepted)
+                xcrun stapler staple "$image"
+                spctl --assess --type open --context context:primary-signature --verbose "$image" ;;
+            "In Progress")
+                echo "::warning::Apple hasn't finished checking the image. Don't publish it before notarytool info $id says Accepted." ;;
+            *)
+                xcrun notarytool log "$id" "${account[@]}" || true
+                echo "Apple refused the image: $status" >&2
+                exit 1 ;;
+        esac
     fi
 fi

@@ -23,6 +23,9 @@ Without this the program works, but a Mac refuses to open it until its owner all
 
 The certificate and the passwords belong nowhere else, and never into a commit.
 
+Apple can take days to check the first program of a new account. The build waits 45 minutes, then keeps the signed image and
+says so in a warning with the number to ask for. Publish it once `xcrun notarytool info` says Accepted; it needs no new build.
+
 ## Every time
 
 1. Set the version in `CMakeLists.txt`, in the line that begins with `project(SpritzDAW`.
